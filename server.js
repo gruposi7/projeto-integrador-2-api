@@ -1,4 +1,4 @@
-require('dotenv').config();
+﻿require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const crypto = require('crypto');
@@ -7,7 +7,7 @@ const { createClient } = require('@supabase/supabase-js');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const APP_BASE_URL = process.env.APP_BASE_URL;
+const APP_BASE_URL = process.env.APP_BASE_URL || 'https://projeto-integrador-2-ui.vercel.app';
 const EMAILJS_SERVICE_ID = process.env.EMAILJS_SERVICE_ID;
 const EMAILJS_TEMPLATE_ID = process.env.EMAILJS_TEMPLATE_ID;
 const EMAILJS_PUBLIC_KEY = process.env.EMAILJS_PUBLIC_KEY;
@@ -27,7 +27,7 @@ const supabaseKey = process.env.SUPABASE_SECRET_KEY
   || process.env.SUPABASE_ANON_KEY;
 
 if (!supabaseUrl || !supabaseKey) {
-  console.error('Variáveis de ambiente do Supabase não encontradas. Verifique .env');
+  console.error('VariÃ¡veis de ambiente do Supabase nÃ£o encontradas. Verifique .env');
 }
 
 const supabase = createClient(supabaseUrl, supabaseKey, {
@@ -82,7 +82,7 @@ app.post('/api/login', async (req, res) => {
     const { email, senha } = req.body;
 
     if (!email || !senha) {
-      return res.status(400).json({ success: false, message: 'Email e senha são obrigatórios.' });
+      return res.status(400).json({ success: false, message: 'Email e senha sÃ£o obrigatÃ³rios.' });
     }
 
     const emailNormalizado = normalizarEmail(email);
@@ -96,7 +96,7 @@ app.post('/api/login', async (req, res) => {
 
     if (erroAdmin) {
       console.error('Erro ao consultar administradores:', erroAdmin);
-      return res.status(503).json({ success: false, message: 'Banco de dados indisponível. Verifique o schema exposto no Supabase.' });
+      return res.status(503).json({ success: false, message: 'Banco de dados indisponÃ­vel. Verifique o schema exposto no Supabase.' });
     }
 
     if (admin && admin.senha === senhaHash) {
@@ -119,7 +119,7 @@ app.post('/api/login', async (req, res) => {
 
     if (erroUsuario) {
       console.error('Erro ao consultar usuarios:', erroUsuario);
-      return res.status(503).json({ success: false, message: 'Banco de dados indisponível. Verifique o schema exposto no Supabase.' });
+      return res.status(503).json({ success: false, message: 'Banco de dados indisponÃ­vel. Verifique o schema exposto no Supabase.' });
     }
 
     if (usuario && usuario.senha === senhaHash) {
@@ -146,11 +146,11 @@ app.post('/api/register', async (req, res) => {
     const { nome, email, senha } = req.body;
 
     if (!nome || !email || !senha) {
-      return res.status(400).json({ success: false, message: 'Nome, email e senha são obrigatórios.' });
+      return res.status(400).json({ success: false, message: 'Nome, email e senha sÃ£o obrigatÃ³rios.' });
     }
 
     if (String(senha).length < 6) {
-      return res.status(400).json({ success: false, message: 'A senha deve ter no mínimo 6 caracteres.' });
+      return res.status(400).json({ success: false, message: 'A senha deve ter no mÃ­nimo 6 caracteres.' });
     }
 
     const emailNormalizado = normalizarEmail(email);
@@ -166,7 +166,7 @@ app.post('/api/register', async (req, res) => {
     }
 
     if (usuarioExistente) {
-      return res.status(409).json({ success: false, message: 'Este email já está cadastrado.' });
+      return res.status(409).json({ success: false, message: 'Este email jÃ¡ estÃ¡ cadastrado.' });
     }
 
     const { data, error } = await supabase.from('usuarios').insert([
@@ -186,12 +186,12 @@ app.post('/api/register', async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: 'Usuário criado com sucesso.',
+      message: 'UsuÃ¡rio criado com sucesso.',
       usuario: usuarioSeguro,
     });
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ success: false, message: 'Erro ao cadastrar usuário.' });
+    return res.status(500).json({ success: false, message: 'Erro ao cadastrar usuÃ¡rio.' });
   }
 });
 
@@ -200,13 +200,13 @@ app.post('/api/forgot-password', async (req, res) => {
     const { email } = req.body;
 
     if (!email) {
-      return res.status(400).json({ success: false, message: 'Email obrigatório.' });
+      return res.status(400).json({ success: false, message: 'Email obrigatÃ³rio.' });
     }
 
     if (!EMAILJS_SERVICE_ID || !EMAILJS_TEMPLATE_ID || !EMAILJS_PUBLIC_KEY || !EMAILJS_PRIVATE_KEY || !APP_BASE_URL) {
       return res.status(503).json({
         success: false,
-        message: 'O envio de email não está configurado no servidor.',
+        message: 'O envio de email nÃ£o estÃ¡ configurado no servidor.',
       });
     }
 
@@ -261,11 +261,11 @@ app.post('/api/forgot-password', async (req, res) => {
 
     return res.json({
       success: true,
-      message: 'Se o email estiver cadastrado, enviaremos um link de recuperação.',
+      message: 'Se o email estiver cadastrado, enviaremos um link de recuperaÃ§Ã£o.',
     });
   } catch (error) {
     console.error(error);
-    return res.status(503).json({ success: false, message: 'Não foi possível enviar o email de recuperação.' });
+    return res.status(503).json({ success: false, message: 'NÃ£o foi possÃ­vel enviar o email de recuperaÃ§Ã£o.' });
   }
 });
 
@@ -274,11 +274,11 @@ app.post('/api/reset-password', async (req, res) => {
     const { token, novaSenha } = req.body;
 
     if (!token || !novaSenha) {
-      return res.status(400).json({ success: false, message: 'Token e nova senha são obrigatórios.' });
+      return res.status(400).json({ success: false, message: 'Token e nova senha sÃ£o obrigatÃ³rios.' });
     }
 
     if (String(novaSenha).length < 6) {
-      return res.status(400).json({ success: false, message: 'A nova senha deve ter no mínimo 6 caracteres.' });
+      return res.status(400).json({ success: false, message: 'A nova senha deve ter no mÃ­nimo 6 caracteres.' });
     }
 
     const usuario = await supabase
@@ -319,7 +319,7 @@ app.post('/api/reset-password', async (req, res) => {
       return res.json({ success: true, message: 'Senha atualizada com sucesso.' });
     }
 
-    return res.status(400).json({ success: false, message: 'Token inválido ou expirado.' });
+    return res.status(400).json({ success: false, message: 'Token invÃ¡lido ou expirado.' });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ success: false, message: 'Erro ao redefinir senha.' });
@@ -337,7 +337,7 @@ app.get('/api/pontos', async (req, res) => {
     return res.json(data);
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ message: 'Erro ao buscar pontos turísticos.' });
+    return res.status(500).json({ message: 'Erro ao buscar pontos turÃ­sticos.' });
   }
 });
 
@@ -345,7 +345,7 @@ app.post('/api/pontos', async (req, res) => {
   try {
     const { nome, foto, descricao, localizacao } = req.body;
     if (!nome || !descricao || !localizacao) {
-      return res.status(400).json({ message: 'Nome, descrição e localização são obrigatórios.' });
+      return res.status(400).json({ message: 'Nome, descriÃ§Ã£o e localizaÃ§Ã£o sÃ£o obrigatÃ³rios.' });
     }
 
     const { data, error } = await supabase
@@ -358,7 +358,7 @@ app.post('/api/pontos', async (req, res) => {
     return res.status(201).json(data);
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ message: 'Erro ao cadastrar ponto turístico.' });
+    return res.status(500).json({ message: 'Erro ao cadastrar ponto turÃ­stico.' });
   }
 });
 
@@ -376,7 +376,7 @@ app.put('/api/pontos/:id', async (req, res) => {
     return res.json(data);
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ message: 'Erro ao atualizar ponto turístico.' });
+    return res.status(500).json({ message: 'Erro ao atualizar ponto turÃ­stico.' });
   }
 });
 
@@ -391,7 +391,7 @@ app.delete('/api/pontos/:id', async (req, res) => {
     return res.status(204).send();
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ message: 'Erro ao remover ponto turístico.' });
+    return res.status(500).json({ message: 'Erro ao remover ponto turÃ­stico.' });
   }
 });
 
@@ -406,7 +406,7 @@ app.get('/api/pontos/:id/avaliacoes', async (req, res) => {
     return res.json(data);
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ message: 'Erro ao buscar avaliações.' });
+    return res.status(500).json({ message: 'Erro ao buscar avaliaÃ§Ãµes.' });
   }
 });
 
@@ -414,7 +414,7 @@ app.post('/api/pontos/:id/avaliacoes', async (req, res) => {
   try {
     const { usuarioId, nota } = req.body;
     if (!usuarioId || !Number.isInteger(nota) || nota < 1 || nota > 5) {
-      return res.status(400).json({ message: 'Usuário e nota entre 1 e 5 são obrigatórios.' });
+      return res.status(400).json({ message: 'UsuÃ¡rio e nota entre 1 e 5 sÃ£o obrigatÃ³rios.' });
     }
 
     const { data, error } = await supabase
@@ -427,7 +427,7 @@ app.post('/api/pontos/:id/avaliacoes', async (req, res) => {
     return res.status(201).json(data);
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ message: 'Erro ao registrar avaliação.' });
+    return res.status(500).json({ message: 'Erro ao registrar avaliaÃ§Ã£o.' });
   }
 });
 
@@ -438,3 +438,4 @@ if (require.main === module) {
 }
 
 module.exports = app;
+
