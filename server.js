@@ -25,7 +25,7 @@ const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY
   || process.env.SUPABASE_ANON_KEY
   || process.env.SUPABASE_SECRET_KEY
   || process.env.SUPABASE_SERVICE_ROLE_KEY;
-const recoveryKey = process.env.SUPABASE_SECRET_KEY;
+const serviceKey = process.env.SUPABASE_SECRET_KEY;
 
 if (!supabaseUrl || !supabaseKey) {
   console.error('VariÃ¡veis de ambiente do Supabase nÃ£o encontradas. Verifique .env');
@@ -41,12 +41,17 @@ const supabase = createClient(supabaseUrl, supabaseKey, {
   },
 });
 
-const recoverySupabase = supabaseUrl && recoveryKey
-  ? createClient(supabaseUrl, recoveryKey, {
+const serviceSupabase = supabaseUrl && serviceKey
+  ? createClient(supabaseUrl, serviceKey, {
     db: { schema: 'mydb' },
     auth: { persistSession: false, autoRefreshToken: false },
   })
   : null;
+const adminSessionSecret = serviceKey
+  ? crypto.createHmac('sha256', serviceKey).update('desbravando-admin-session-v1').digest()
+  : null;
+const adminSessionHeader = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+const ADMIN_SESSION_TTL_SECONDS = 60 * 60;
 
 function hashSenha(senha) {
   return crypto.createHash('sha256').update(String(senha)).digest('hex');
@@ -58,6 +63,67 @@ function hashTokenRecuperacao(token) {
 
 function normalizarEmail(email) {
   return String(email || '').trim().toLowerCase();
+}
+
+function criarSessaoAdmin(conta) {
+  const criadoEm = Math.floor(Date.now() / 1000);
+  const payload = Buffer.from(JSON.stringify({
+    sub: String(conta.id),
+    role: 'admin',
+    iat: criadoEm,
+    exp: criadoEm + ADMIN_SESSION_TTL_SECONDS,
+  })).toString('base64url');
+  const mensagem = `${adminSessionHeader}.${payload}`;
+  const assinatura = crypto.createHmac('sha256', adminSessionSecret).update(mensagem).digest('base64url');
+  return `${mensagem}.${assinatura}`;
+}
+
+function validarSessaoAdmin(token) {
+  if (!adminSessionSecret || typeof token !== 'string') return null;
+
+  const partes = token.split('.');
+  if (partes.length !== 3 || partes[0] !== adminSessionHeader) return null;
+
+  const mensagem = `${partes[0]}.${partes[1]}`;
+  const assinaturaEsperada = crypto.createHmac('sha256', adminSessionSecret).update(mensagem).digest();
+  const assinaturaRecebida = Buffer.from(partes[2], 'base64url');
+  if (assinaturaRecebida.length !== assinaturaEsperada.length
+    || !crypto.timingSafeEqual(assinaturaRecebida, assinaturaEsperada)) {
+    return null;
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(Buffer.from(partes[1], 'base64url').toString('utf8'));
+  } catch (error) {
+    return null;
+  }
+
+  const agora = Math.floor(Date.now() / 1000);
+  if (payload.role !== 'admin'
+    || typeof payload.sub !== 'string'
+    || !/^\d+$/.test(payload.sub)
+    || !Number.isSafeInteger(payload.exp)
+    || payload.exp <= agora) {
+    return null;
+  }
+
+  return payload;
+}
+
+function exigirSessaoAdmin(req, res, next) {
+  if (!adminSessionSecret) {
+    return res.status(503).json({ message: 'Sessões administrativas indisponíveis no servidor.' });
+  }
+
+  const correspondencia = /^Bearer\s+(\S+)$/i.exec(req.get('authorization') || '');
+  const sessao = correspondencia ? validarSessaoAdmin(correspondencia[1]) : null;
+  if (!sessao) {
+    return res.status(401).json({ message: 'Sessão administrativa inválida ou expirada.' });
+  }
+
+  req.adminSession = sessao;
+  return next();
 }
 
 async function enviarEmailRecuperacao(email, token) {
@@ -114,7 +180,7 @@ app.post('/api/login', async (req, res) => {
       return res.status(401).json({ success: false, message: 'Email ou senha incorretos.' });
     }
 
-    return res.json({
+    const resposta = {
       success: true,
       tipo: conta.tipo,
       usuario: {
@@ -122,7 +188,16 @@ app.post('/api/login', async (req, res) => {
         nome: conta.nome,
         email: conta.email,
       },
-    });
+    };
+
+    if (conta.tipo === 'admin') {
+      if (!adminSessionSecret) {
+        return res.status(503).json({ success: false, message: 'Sessão administrativa indisponível no servidor.' });
+      }
+      resposta.adminSessionToken = criarSessaoAdmin(conta);
+    }
+
+    return res.json(resposta);
   } catch (error) {
     console.error(error);
     return res.status(500).json({ success: false, message: 'Erro ao autenticar.' });
@@ -185,7 +260,7 @@ app.post('/api/forgot-password', async (req, res) => {
         message: 'O envio de email nÃ£o estÃ¡ configurado no servidor.',
       });
     }
-    if (!recoverySupabase) {
+    if (!serviceSupabase) {
       return res.status(503).json({
         success: false,
         message: 'A recuperaÃ§Ã£o de senha nÃ£o estÃ¡ configurada no servidor.',
@@ -195,7 +270,7 @@ app.post('/api/forgot-password', async (req, res) => {
     const emailNormalizado = normalizarEmail(email);
     const token = crypto.randomBytes(32).toString('hex');
     const tokenHash = hashTokenRecuperacao(token);
-    const { data: contas, error: erroToken } = await recoverySupabase.rpc('api_emitir_token_recuperacao', {
+    const { data: contas, error: erroToken } = await serviceSupabase.rpc('api_emitir_token_recuperacao', {
       p_email: emailNormalizado,
       p_token_hash: tokenHash,
     });
@@ -206,7 +281,7 @@ app.post('/api/forgot-password', async (req, res) => {
       try {
         await enviarEmailRecuperacao(conta.email, token);
       } catch (erroEmail) {
-        const { error: erroLimpeza } = await recoverySupabase.rpc('api_limpar_token_recuperacao', {
+        const { error: erroLimpeza } = await serviceSupabase.rpc('api_limpar_token_recuperacao', {
           p_token_hash: tokenHash,
         });
         if (erroLimpeza) {
@@ -238,14 +313,14 @@ app.post('/api/reset-password', async (req, res) => {
       return res.status(400).json({ success: false, message: 'A nova senha deve ter no mÃ­nimo 6 caracteres.' });
     }
 
-    if (!recoverySupabase) {
+    if (!serviceSupabase) {
       return res.status(503).json({
         success: false,
         message: 'A recuperaÃ§Ã£o de senha nÃ£o estÃ¡ configurada no servidor.',
       });
     }
 
-    const { data: atualizado, error } = await recoverySupabase.rpc('api_redefinir_senha', {
+    const { data: atualizado, error } = await serviceSupabase.rpc('api_redefinir_senha', {
       p_token_hash: hashTokenRecuperacao(token),
       p_senha_hash: hashSenha(novaSenha),
     });
@@ -277,14 +352,18 @@ app.get('/api/pontos', async (req, res) => {
   }
 });
 
-app.post('/api/pontos', async (req, res) => {
+app.post('/api/pontos', exigirSessaoAdmin, async (req, res) => {
   try {
+    if (!serviceSupabase) {
+      return res.status(503).json({ message: 'Operações administrativas indisponíveis no servidor.' });
+    }
+
     const { nome, foto, descricao, localizacao } = req.body;
     if (!nome || !descricao || !localizacao) {
       return res.status(400).json({ message: 'Nome, descriÃ§Ã£o e localizaÃ§Ã£o sÃ£o obrigatÃ³rios.' });
     }
 
-    const { data, error } = await supabase
+    const { data, error } = await serviceSupabase
       .from('pontos_turisticos')
       .insert({ nome, foto: foto || null, descricao, endereco: localizacao })
       .select()
@@ -298,10 +377,14 @@ app.post('/api/pontos', async (req, res) => {
   }
 });
 
-app.put('/api/pontos/:id', async (req, res) => {
+app.put('/api/pontos/:id', exigirSessaoAdmin, async (req, res) => {
   try {
+    if (!serviceSupabase) {
+      return res.status(503).json({ message: 'Operações administrativas indisponíveis no servidor.' });
+    }
+
     const { nome, foto, descricao, localizacao } = req.body;
-    const { data, error } = await supabase
+    const { data, error } = await serviceSupabase
       .from('pontos_turisticos')
       .update({ nome, foto: foto || null, descricao, endereco: localizacao })
       .eq('idpontos_turisticos', req.params.id)
@@ -316,9 +399,13 @@ app.put('/api/pontos/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/pontos/:id', async (req, res) => {
+app.delete('/api/pontos/:id', exigirSessaoAdmin, async (req, res) => {
   try {
-    const { error } = await supabase
+    if (!serviceSupabase) {
+      return res.status(503).json({ message: 'Operações administrativas indisponíveis no servidor.' });
+    }
+
+    const { error } = await serviceSupabase
       .from('pontos_turisticos')
       .delete()
       .eq('idpontos_turisticos', req.params.id);
