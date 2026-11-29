@@ -25,6 +25,7 @@ const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY
   || process.env.SUPABASE_ANON_KEY
   || process.env.SUPABASE_SECRET_KEY
   || process.env.SUPABASE_SERVICE_ROLE_KEY;
+const recoveryKey = process.env.SUPABASE_SECRET_KEY;
 
 if (!supabaseUrl || !supabaseKey) {
   console.error('VariÃ¡veis de ambiente do Supabase nÃ£o encontradas. Verifique .env');
@@ -40,8 +41,19 @@ const supabase = createClient(supabaseUrl, supabaseKey, {
   },
 });
 
+const recoverySupabase = supabaseUrl && recoveryKey
+  ? createClient(supabaseUrl, recoveryKey, {
+    db: { schema: 'mydb' },
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  : null;
+
 function hashSenha(senha) {
   return crypto.createHash('sha256').update(String(senha)).digest('hex');
+}
+
+function hashTokenRecuperacao(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
 }
 
 function normalizarEmail(email) {
@@ -49,7 +61,7 @@ function normalizarEmail(email) {
 }
 
 async function enviarEmailRecuperacao(email, token) {
-  const linkRecuperacao = new URL('/', APP_BASE_URL);
+  const linkRecuperacao = new URL(APP_BASE_URL);
   linkRecuperacao.searchParams.set('token', token);
 
   const resposta = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
@@ -173,52 +185,33 @@ app.post('/api/forgot-password', async (req, res) => {
         message: 'O envio de email nÃ£o estÃ¡ configurado no servidor.',
       });
     }
-
-    const emailNormalizado = normalizarEmail(email);
-
-    const { data: usuario, error: erroUsuario } = await supabase
-      .from('usuarios')
-      .select('idusuarios, email')
-      .eq('email', emailNormalizado)
-      .maybeSingle();
-
-    if (erroUsuario) throw erroUsuario;
-
-    let conta = usuario;
-    let tabela = 'usuarios';
-    let colunaId = 'idusuarios';
-
-    if (!conta) {
-      const { data: admin, error: erroAdmin } = await supabase
-        .from('administradores')
-        .select('idadmin, email')
-        .eq('email', emailNormalizado)
-        .maybeSingle();
-
-      if (erroAdmin) throw erroAdmin;
-      conta = admin;
-      tabela = 'administradores';
-      colunaId = 'idadmin';
+    if (!recoverySupabase) {
+      return res.status(503).json({
+        success: false,
+        message: 'A recuperaÃ§Ã£o de senha nÃ£o estÃ¡ configurada no servidor.',
+      });
     }
 
+    const emailNormalizado = normalizarEmail(email);
+    const token = crypto.randomBytes(32).toString('hex');
+    const tokenHash = hashTokenRecuperacao(token);
+    const { data: contas, error: erroToken } = await recoverySupabase.rpc('api_emitir_token_recuperacao', {
+      p_email: emailNormalizado,
+      p_token_hash: tokenHash,
+    });
+    if (erroToken) throw erroToken;
+
+    const conta = contas?.[0];
     if (conta) {
-      const token = crypto.randomBytes(32).toString('hex');
-      const expiraEm = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-      const { error: erroToken } = await supabase
-        .from(tabela)
-        .update({ token_recuperacao: token, token_expira_em: expiraEm })
-        .eq(colunaId, conta[colunaId]);
-
-      if (erroToken) throw erroToken;
-
       try {
         await enviarEmailRecuperacao(conta.email, token);
       } catch (erroEmail) {
-        await supabase
-          .from(tabela)
-          .update({ token_recuperacao: null, token_expira_em: null })
-          .eq(colunaId, conta[colunaId])
-          .eq('token_recuperacao', token);
+        const { error: erroLimpeza } = await recoverySupabase.rpc('api_limpar_token_recuperacao', {
+          p_token_hash: tokenHash,
+        });
+        if (erroLimpeza) {
+          console.error('Erro ao limpar token após falha no envio do email:', erroLimpeza);
+        }
         throw erroEmail;
       }
     }
@@ -245,41 +238,20 @@ app.post('/api/reset-password', async (req, res) => {
       return res.status(400).json({ success: false, message: 'A nova senha deve ter no mÃ­nimo 6 caracteres.' });
     }
 
-    const usuario = await supabase
-      .from('usuarios')
-      .select('*')
-      .eq('token_recuperacao', token)
-      .maybeSingle();
-
-    if (usuario.data && usuario.data.token_expira_em && new Date(usuario.data.token_expira_em).getTime() > Date.now()) {
-      await supabase
-        .from('usuarios')
-        .update({
-          senha: hashSenha(novaSenha),
-          token_recuperacao: null,
-          token_expira_em: null,
-        })
-        .eq('idusuarios', usuario.data.idusuarios);
-
-      return res.json({ success: true, message: 'Senha atualizada com sucesso.' });
+    if (!recoverySupabase) {
+      return res.status(503).json({
+        success: false,
+        message: 'A recuperaÃ§Ã£o de senha nÃ£o estÃ¡ configurada no servidor.',
+      });
     }
 
-    const admin = await supabase
-      .from('administradores')
-      .select('*')
-      .eq('token_recuperacao', token)
-      .maybeSingle();
+    const { data: atualizado, error } = await recoverySupabase.rpc('api_redefinir_senha', {
+      p_token_hash: hashTokenRecuperacao(token),
+      p_senha_hash: hashSenha(novaSenha),
+    });
+    if (error) throw error;
 
-    if (admin.data && admin.data.token_expira_em && new Date(admin.data.token_expira_em).getTime() > Date.now()) {
-      await supabase
-        .from('administradores')
-        .update({
-          senha: hashSenha(novaSenha),
-          token_recuperacao: null,
-          token_expira_em: null,
-        })
-        .eq('idadmin', admin.data.idadmin);
-
+    if (atualizado) {
       return res.json({ success: true, message: 'Senha atualizada com sucesso.' });
     }
 
