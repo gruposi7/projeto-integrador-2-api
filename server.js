@@ -87,54 +87,30 @@ app.post('/api/login', async (req, res) => {
 
     const emailNormalizado = normalizarEmail(email);
     const senhaHash = hashSenha(senha);
+    const { data: contas, error } = await supabase.rpc('api_autenticar_conta', {
+      p_email: emailNormalizado,
+      p_senha_hash: senhaHash,
+    });
 
-    const { data: admin, error: erroAdmin } = await supabase
-      .from('administradores')
-      .select('*')
-      .eq('email', emailNormalizado)
-      .maybeSingle();
-
-    if (erroAdmin) {
-      console.error('Erro ao consultar administradores:', erroAdmin);
+    if (error) {
+      console.error('Erro ao autenticar conta:', error);
       return res.status(503).json({ success: false, message: 'Banco de dados indisponÃ­vel. Verifique o schema exposto no Supabase.' });
     }
 
-    if (admin && admin.senha === senhaHash) {
-      return res.json({
-        success: true,
-        tipo: 'admin',
-        usuario: {
-          id: admin.idadmin,
-          nome: admin.nome,
-          email: admin.email,
-        },
-      });
+    const conta = contas?.[0];
+    if (!conta) {
+      return res.status(401).json({ success: false, message: 'Email ou senha incorretos.' });
     }
 
-    const { data: usuario, error: erroUsuario } = await supabase
-      .from('usuarios')
-      .select('*')
-      .eq('email', emailNormalizado)
-      .maybeSingle();
-
-    if (erroUsuario) {
-      console.error('Erro ao consultar usuarios:', erroUsuario);
-      return res.status(503).json({ success: false, message: 'Banco de dados indisponÃ­vel. Verifique o schema exposto no Supabase.' });
-    }
-
-    if (usuario && usuario.senha === senhaHash) {
-      return res.json({
-        success: true,
-        tipo: 'usuario',
-        usuario: {
-          id: usuario.idusuarios,
-          nome: usuario.nome,
-          email: usuario.email,
-        },
-      });
-    }
-
-    return res.status(401).json({ success: false, message: 'Email ou senha incorretos.' });
+    return res.json({
+      success: true,
+      tipo: conta.tipo,
+      usuario: {
+        id: conta.id,
+        nome: conta.nome,
+        email: conta.email,
+      },
+    });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ success: false, message: 'Erro ao autenticar.' });
@@ -155,39 +131,27 @@ app.post('/api/register', async (req, res) => {
 
     const emailNormalizado = normalizarEmail(email);
 
-    const { data: usuarioExistente, error: erroConsulta } = await supabase
-      .from('usuarios')
-      .select('idusuarios')
-      .eq('email', emailNormalizado)
-      .maybeSingle();
-
-    if (erroConsulta) {
-      throw erroConsulta;
-    }
-
-    if (usuarioExistente) {
-      return res.status(409).json({ success: false, message: 'Este email jÃ¡ estÃ¡ cadastrado.' });
-    }
-
-    const { data, error } = await supabase.from('usuarios').insert([
-      {
-        nome: String(nome).trim(),
-        email: emailNormalizado,
-        senha: hashSenha(senha),
-      },
-    ]).select();
-
+    const { data, error } = await supabase.rpc('api_registrar_usuario', {
+      p_nome: String(nome).trim(),
+      p_email: emailNormalizado,
+      p_senha_hash: hashSenha(senha),
+    });
     if (error) {
+      if (error.code === '23505') {
+        return res.status(409).json({ success: false, message: 'Este email jÃ¡ estÃ¡ cadastrado.' });
+      }
       throw error;
     }
 
     const usuarioCriado = data?.[0];
-    const { senha: senhaArmazenada, ...usuarioSeguro } = usuarioCriado || {};
+    if (!usuarioCriado) {
+      throw new Error('A funÃ§Ã£o de cadastro nÃ£o retornou o usuÃ¡rio criado.');
+    }
 
     return res.status(201).json({
       success: true,
       message: 'UsuÃ¡rio criado com sucesso.',
-      usuario: usuarioSeguro,
+      usuario: usuarioCriado,
     });
   } catch (error) {
     console.error(error);
