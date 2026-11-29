@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DESBRAVANDO JOSÉ DE FREITAS - Login</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    
+    <div class="login-container">
+        <div class="login-card">
+            <div class="login-header">
+                <h1 class="logo">🗺️ DESBRAVANDO JOSÉ DE FREITAS</h1>
+                <p class="subtitle">Guia de Viagens - Piauí</p>
+            </div>
+
+           
+            <form id="loginForm" class="form-login">
+                <div class="form-group">
+                    <label for="email">Email:</label>
+                    <input type="email" id="email" name="email" placeholder="seu@email.com" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="senha">Senha:</label>
+                    <input type="password" id="senha" name="senha" placeholder="Sua senha" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Entrar</button>
+            </form>
+
+            
+            <div class="form-links">
+                <a href="#" id="linkCriarConta" class="link-action">Criar conta</a>
+                <span class="separator">|</span>
+                <a href="#" id="linkRecuperarSenha" class="link-action">Recuperar senha</a>
+            </div>
+
+            <button type="button" id="btnAdmin" class="btn btn-admin">Entrar como admin</button>
+
+            
+            <div id="mensagem" class="mensagem"></div>
+        </div>
+
+        
+        <div class="background-decoration">
+            <div class="decoration-element"></div>
+            <div class="decoration-element"></div>
+            <div class="decoration-element"></div>
+        </div>
+    </div>
+
+    
+    <div id="modalCadastro" class="modal">
+        <div class="modal-content">
+            <span class="close" id="closeCadastro">&times;</span>
+            <h2>Criar Nova Conta</h2>
+            
+            <form id="cadastroForm" class="form-login">
+                <div class="form-group">
+                    <label for="cadNome">Nome Completo:</label>
+                    <input type="text" id="cadNome" placeholder="Seu nome" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="cadEmail">Email:</label>
+                    <input type="email" id="cadEmail" placeholder="seu@email.com" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="cadSenha">Senha:</label>
+                    <input type="password" id="cadSenha" placeholder="Mínimo 6 caracteres" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="cadConfirma">Confirmar Senha:</label>
+                    <input type="password" id="cadConfirma" placeholder="Repita a senha" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Cadastrar</button>
+            </form>
+        </div>
+    </div>
+
+    
+    <div id="modalRecuperar" class="modal">
+        <div class="modal-content">
+            <span class="close" id="closeRecuperar">&times;</span>
+            <h2>Recuperar Senha</h2>
+            
+            <form id="recuperarForm" class="form-login">
+                <div class="form-group">
+                    <label for="recEmail">Digite seu email:</label>
+                    <input type="email" id="recEmail" placeholder="seu@email.com" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Enviar Link de Recuperação</button>
+                <p class="info-text">Se o email estiver cadastrado, enviaremos um link de recuperação.</p>
+            </form>
+        </div>
+    </div>
+
+    <div id="modalRedefinir" class="modal">
+        <div class="modal-content">
+            <button type="button" class="close" id="closeRedefinir" aria-label="Fechar">&times;</button>
+            <h2>Definir nova senha</h2>
+
+            <form id="redefinirForm" class="form-login">
+                <input type="hidden" id="tokenRedefinicao">
+                <div class="form-group">
+                    <label for="novaSenha">Nova senha:</label>
+                    <input type="password" id="novaSenha" minlength="6" autocomplete="new-password" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="confirmarNovaSenha">Confirmar nova senha:</label>
+                    <input type="password" id="confirmarNovaSenha" minlength="6" autocomplete="new-password" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Redefinir senha</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="modalAdmin" class="modal">
+        <div class="modal-content">
+            <span class="close" id="closeAdmin">&times;</span>
+            <h2>Acesso do Administrador</h2>
+
+            <form id="adminForm" class="form-login">
+                <div class="form-group">
+                    <label for="adminEmail">Email:</label>
+                    <input type="email" id="adminEmail" placeholder="Email do administrador" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="adminSenha">Senha:</label>
+                    <input type="password" id="adminSenha" placeholder="Senha do administrador" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Acessar painel</button>
+                <p class="info-text">Área exclusiva para o administrador.</p>
+            </form>
+        </div>
+    </div>
+
+    <section id="painelAdmin" class="admin-panel" hidden>
+        <div class="admin-header">
+            <div>
+                <p class="admin-eyebrow">Área restrita</p>
+                <h2>Painel do administrador</h2>
+                <p>Gerencie os pontos turísticos de José de Freitas.</p>
+            </div>
+            <button type="button" id="btnSairAdmin" class="btn btn-logout">Sair</button>
+        </div>
+
+        <div class="admin-content">
+            <form id="pontoForm" class="point-form">
+                <h3 id="tituloFormularioPonto">Adicionar ponto turístico</h3>
+                <input type="hidden" id="pontoId">
+                <div class="form-group">
+                    <label for="pontoNome">Nome do ponto:</label>
+                    <input type="text" id="pontoNome" required>
+                </div>
+                <div class="form-group">
+                    <label for="pontoFoto">Foto do ponto (URL):</label>
+                    <input type="url" id="pontoFoto" placeholder="https://exemplo.com/foto.jpg" required>
+                    <img id="pontoFotoPreview" class="photo-preview" alt="Prévia da foto do ponto" hidden>
+                </div>
+                <div class="form-group">
+                    <label for="pontoDescricao">Descrição:</label>
+                    <textarea id="pontoDescricao" rows="4" required></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="pontoLocalizacao">Localização:</label>
+                    <input type="text" id="pontoLocalizacao" required>
+                </div>
+                <div class="admin-form-actions">
+                    <button type="submit" class="btn btn-primary">Salvar ponto</button>
+                    <button type="button" id="btnCancelarEdicao" class="btn btn-secondary" hidden>Cancelar</button>
+                </div>
+            </form>
+
+            <div class="points-section">
+                <h3>Pontos cadastrados</h3>
+                <div id="listaPontos" class="points-list"></div>
+            </div>
+        </div>
+    </section>
+
+    <section id="telaUsuario" class="user-panel" hidden>
+        <header class="user-header">
+            <div>
+                <p class="admin-eyebrow">Guia de viagens</p>
+                <h2>Descubra José de Freitas</h2>
+                <p id="saudacaoUsuario">Confira os pontos turísticos cadastrados.</p>
+            </div>
+            <button type="button" id="btnSairUsuario" class="btn btn-logout">Sair</button>
+        </header>
+
+        <div class="user-toolbar">
+            <h3>Pontos turísticos</h3>
+            <span id="contadorPontos" class="points-count"></span>
+        </div>
+        <div id="listaPontosUsuario" class="user-points-list"></div>
+    </section>
+
+    <script src="java.js"></script>
+</body>
+</html>
